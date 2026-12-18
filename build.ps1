@@ -184,7 +184,13 @@ if ($pkgMissing) {
 } else {
     Write-Host "== installer/setup (DesktopSplitterSetup) ==" -ForegroundColor Cyan
     Write-Host "   (publishes the app self-contained and embeds ~140 MB of payload - this is slow)"
-    & $msbuild "$root\installer\setup\DesktopSplitterSetup.vcxproj" /p:Configuration=$Configuration /p:Platform=x64 /v:m /nologo
+    # Keep the staging process on the same PowerShell edition. Windows
+    # PowerShell can fail to import its security module in a pwsh environment.
+    $stageShell = 'powershell.exe'
+    if ($PSVersionTable.PSEdition -eq 'Core') {
+        $stageShell = Join-Path $PSHOME 'pwsh.exe'
+    }
+    & $msbuild "$root\installer\setup\DesktopSplitterSetup.vcxproj" /p:Configuration=$Configuration /p:Platform=x64 "/p:DeskSplitStagePowerShell=$stageShell" /v:m /nologo
     if ($LASTEXITCODE -ne 0) { throw "setup build failed" }
     $setupBuilt = $true
 }
