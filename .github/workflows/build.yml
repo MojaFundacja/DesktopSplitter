@@ -15,19 +15,19 @@ concurrency:
 
 jobs:
   build:
-    runs-on: windows-2025
+    runs-on: windows-2022
     timeout-minutes: 60
 
     steps:
       - uses: actions/checkout@v4
 
       # ---------------------------------------------------------------- WDK
-      # The runner image ships Visual Studio + Windows SDKs but NOT the WDK,
-      # and not the "Windows Driver Kit" VS component that provides the
-      # WindowsUserModeDriver10.0 platform toolset. Install both.
+      # Use the runner's installed WDK 26100 and VS extension when available.
       - name: Install Windows Driver Kit
         shell: pwsh
         run: |
+          $headers = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\Include\10.0.26100.0\um\iddcx\*\IddCx.h" -ErrorAction SilentlyContinue
+          if ($headers) { return }
           winget install --id Microsoft.WindowsWDK.10.0.26100 --exact `
             --accept-source-agreements --accept-package-agreements `
             --disable-interactivity
@@ -37,8 +37,10 @@ jobs:
         shell: pwsh
         run: |
           $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
-          $vs = & $vswhere -latest -requires Microsoft.Component.MSBuild -property installationPath
-          if (-not $vs) { throw "Visual Studio not found" }
+          $vs = & $vswhere -latest -version '[17.0,18.0)' -products '*' -requires Microsoft.Component.MSBuild -property installationPath
+          if (-not $vs) { throw "Visual Studio 2022 not found" }
+          $toolset = Get-ChildItem "$vs\MSBuild\Microsoft\VC\*\Platforms\x64\PlatformToolsets\WindowsUserModeDriver10.0" -Directory -ErrorAction SilentlyContinue
+          if ($toolset) { return }
           $setup = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\setup.exe"
           $p = Start-Process -FilePath $setup -Wait -PassThru -ArgumentList `
             'modify', '--installPath', "`"$vs`"", `
@@ -50,7 +52,7 @@ jobs:
         shell: pwsh
         run: |
           $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
-          $vs = & $vswhere -latest -requires Microsoft.Component.MSBuild -property installationPath
+          $vs = & $vswhere -latest -version '[17.0,18.0)' -products '*' -requires Microsoft.Component.MSBuild -property installationPath
           $toolsets = Get-ChildItem "$vs\MSBuild\Microsoft\VC\*\Platforms\x64\PlatformToolsets\*" -Directory |
             Select-Object -ExpandProperty Name
           Write-Host "Toolsets: $($toolsets -join ', ')"

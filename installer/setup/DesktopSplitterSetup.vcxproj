@@ -85,10 +85,11 @@
     <!-- /p:DeskSplitSkipAppPublish=true reuses the previous app publish; used
          for quick rebuilds and test builds, never for a shipping build. -->
     <PropertyGroup>
+      <DeskSplitStagePowerShell Condition="'$(DeskSplitStagePowerShell)' == ''">powershell.exe</DeskSplitStagePowerShell>
       <_DeskSplitStageArgs Condition="'$(DeskSplitSkipAppPublish)' == 'true'">-SkipAppPublish</_DeskSplitStageArgs>
       <_DeskSplitStageArgs Condition="'$(Configuration)' != ''">$(_DeskSplitStageArgs) -Configuration Release</_DeskSplitStageArgs>
     </PropertyGroup>
-    <Exec Command="powershell.exe -NoProfile -ExecutionPolicy Bypass -File &quot;$(ProjectDir)stage-payload.ps1&quot; $(_DeskSplitStageArgs)" />
+    <Exec Command="&quot;$(DeskSplitStagePowerShell)&quot; -NoProfile -ExecutionPolicy Bypass -File &quot;$(ProjectDir)stage-payload.ps1&quot; $(_DeskSplitStageArgs)" />
   </Target>
   <ItemGroup>
     <ClCompile Include="Setup.cpp" />

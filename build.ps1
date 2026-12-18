@@ -125,11 +125,15 @@ if ($env:GITHUB_OUTPUT) { "version=$version" | Out-File -FilePath $env:GITHUB_OU
 Write-Host "  generated build\generated\{Version.props, Version.h, version.txt}"
 
 $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
-if (-not (Test-Path $vswhere)) { throw "vswhere.exe not found - install Visual Studio 2022+" }
+if (-not (Test-Path $vswhere)) { throw "vswhere.exe not found - install Visual Studio 2022" }
+# WDK 26100 provides MSBuild 17 tasks. Selecting VS 2026 on a machine that
+# has both versions causes the WDK to look for an unavailable 18.0 assembly.
+$vs2022 = @('-latest', '-version', '[17.0,18.0)', '-products', '*',
+    '-requires', 'Microsoft.Component.MSBuild')
 # Use 64-bit MSBuild: the WDK's InfVerif step ships no x86 binary and fails under 32-bit MSBuild.
-$msbuild = & $vswhere -latest -requires Microsoft.Component.MSBuild -find MSBuild\**\Bin\amd64\MSBuild.exe | Select-Object -First 1
-if (-not $msbuild) { $msbuild = & $vswhere -latest -requires Microsoft.Component.MSBuild -find MSBuild\**\Bin\MSBuild.exe | Select-Object -First 1 }
-if (-not $msbuild) { throw "MSBuild not found" }
+$msbuild = & $vswhere @vs2022 -find MSBuild\**\Bin\amd64\MSBuild.exe | Select-Object -First 1
+if (-not $msbuild) { $msbuild = & $vswhere @vs2022 -find MSBuild\**\Bin\MSBuild.exe | Select-Object -First 1 }
+if (-not $msbuild) { throw "Visual Studio 2022 MSBuild not found" }
 
 Write-Host "== compositor (dscomp) ==" -ForegroundColor Cyan
 & $msbuild "$root\compositor\dscomp.vcxproj" /p:Configuration=$Configuration /p:Platform=x64 /v:m /nologo
@@ -180,7 +184,13 @@ if ($pkgMissing) {
 } else {
     Write-Host "== installer/setup (DesktopSplitterSetup) ==" -ForegroundColor Cyan
     Write-Host "   (publishes the app self-contained and embeds ~140 MB of payload - this is slow)"
-    & $msbuild "$root\installer\setup\DesktopSplitterSetup.vcxproj" /p:Configuration=$Configuration /p:Platform=x64 /v:m /nologo
+    # Keep the staging process on the same PowerShell edition. Windows
+    # PowerShell can fail to import its security module in a pwsh environment.
+    $stageShell = 'powershell.exe'
+    if ($PSVersionTable.PSEdition -eq 'Core') {
+        $stageShell = Join-Path $PSHOME 'pwsh.exe'
+    }
+    & $msbuild "$root\installer\setup\DesktopSplitterSetup.vcxproj" /p:Configuration=$Configuration /p:Platform=x64 "/p:DeskSplitStagePowerShell=$stageShell" /v:m /nologo
     if ($LASTEXITCODE -ne 0) { throw "setup build failed" }
     $setupBuilt = $true
 }
